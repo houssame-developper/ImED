@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Open encrypted · ImED</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- API prefix from .env (served by app/main.py) -->
+    <script src="config.js"></script>
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+
+  <body class="min-h-full bg-slate-950 text-slate-200 antialiased">
+    <div id="nav"></div>
+
+    <main class="mx-auto w-full max-w-3xl px-4 py-10">
+      <header class="mb-6">
+        <h1 class="text-2xl font-semibold tracking-tight text-slate-100">Open an encrypted image</h1>
+        <p class="mt-1 text-sm text-slate-500">
+          Choose an .enc file downloaded from ImED. It is decrypted for viewing only —
+          nothing is added to your gallery.
+        </p>
+      </header>
+
+      <form id="form" class="space-y-4" novalidate>
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
+          <label for="file" class="block text-sm font-medium text-slate-300">
+            Encrypted file (.enc)
+          </label>
+          <input
+            id="file"
+            name="file"
+            type="file"
+            accept=".enc,application/octet-stream"
+            class="mt-2 block w-full cursor-pointer rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-slate-800 file:px-3 file:py-1.5 file:text-sm file:text-slate-200 hover:file:bg-slate-700"
+          />
+          <p class="mt-2 text-xs text-slate-600">
+            Only files encrypted by this app can be opened. Modified files are rejected.
+          </p>
+        </div>
+
+        <div
+          id="error"
+          hidden
+          role="alert"
+          class="rounded-lg border border-rose-500/40 bg-rose-950/50 px-3 py-2 text-sm text-rose-200"
+        ></div>
+
+        <button
+          id="submit"
+          type="submit"
+          class="w-full rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Decrypt &amp; open
+        </button>
+      </form>
+
+      <section id="result" hidden class="mt-6 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+        <div class="grid min-h-[12rem] place-items-center overflow-hidden rounded-xl bg-slate-950">
+          <img
+            id="preview"
+            alt="Decrypted image preview"
+            hidden
+            class="max-h-[28rem] w-auto object-contain"
+          />
+        </div>
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p id="meta" class="text-xs text-slate-500"></p>
+          <button
+            id="download"
+            type="button"
+            class="rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
+          >
+            Download image
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="js/open.js"></script>
+  </body>
+</html>

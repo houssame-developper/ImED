@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Image · ImED</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- API prefix from .env (served by app/main.py) -->
+    <script src="config.js"></script>
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+
+  <body class="min-h-full bg-slate-950 text-slate-200 antialiased">
+    <div id="nav"></div>
+
+    <main class="mx-auto w-full max-w-5xl px-4 py-8">
+      <a href="images.html" class="inline-flex items-center gap-1.5 text-sm text-slate-500 transition hover:text-slate-300">
+        <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4" aria-hidden="true">
+          <path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        Back to gallery
+      </a>
+
+      <p id="loading" class="mt-8 text-sm text-slate-500">Loading image…</p>
+
+      <section
+        id="not-found"
+        hidden
+        class="mt-8 rounded-2xl border border-slate-800 bg-slate-900/50 p-10 text-center"
+      >
+        <h2 class="text-base font-medium text-slate-200">Image unavailable</h2>
+        <p id="not-found-text" class="mt-1 text-sm text-slate-500"></p>
+        <a
+          href="images.html"
+          class="mt-5 inline-block rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:bg-slate-800/60"
+        >
+          Back to gallery
+        </a>
+      </section>
+
+      <div id="content" hidden>
+        <header class="mt-4 flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <h1 id="title" class="truncate text-2xl font-semibold tracking-tight text-slate-100"></h1>
+            <div id="badges" class="mt-2 flex flex-wrap gap-2"></div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              id="download"
+              type="button"
+              class="rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-60"
+            >
+              Download
+            </button>
+            <button
+              id="download-encrypted"
+              type="button"
+              hidden
+              class="rounded-lg border border-amber-500/40 px-4 py-2 text-sm text-amber-200 transition hover:bg-amber-950/40 disabled:opacity-60"
+            >
+              Download encrypted
+            </button>
+            <button
+              id="encrypt"
+              type="button"
+              hidden
+              class="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-200 transition hover:border-slate-600 hover:bg-slate-800/60 disabled:opacity-60"
+            >
+              Encrypt
+            </button>
+          </div>
+        </header>
+
+        <div class="mt-6 grid gap-6 lg:grid-cols-5">
+          <!-- preview + transforms -->
+          <div class="space-y-6 lg:col-span-3">
+            <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-3">
+              <div
+                id="preview-host"
+                class="relative grid min-h-[16rem] place-items-center overflow-hidden rounded-xl bg-slate-950 transition"
+              >
+                <img id="preview-img" alt="Image preview" hidden class="max-h-[28rem] w-auto object-contain" />
+                <p id="preview-empty" class="text-sm text-slate-600">Loading preview…</p>
+              </div>
+              <div class="mt-3 flex flex-wrap items-center justify-between gap-2 px-1">
+                <p id="preview-note" class="text-xs text-slate-500"></p>
+                <p class="text-xs text-slate-600">Temporary storage</p>
+              </div>
+            </section>
+
+            <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-sm font-semibold text-slate-100">Apply a transformation</h2>
+                <span class="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                  runs in background
+                </span>
+              </div>
+              <p class="mt-1 text-xs text-slate-500">
+                Resize, crop, rotate, filter or thumbnail. The job runs through Celery and this page updates when it finishes.
+              </p>
+
+              <form id="transform-form" class="mt-4 space-y-3" novalidate>
+                <div class="space-y-1.5">
+                  <label for="transform-type" class="block text-sm font-medium text-slate-300">Type</label>
+                  <select
+                    id="transform-type"
+                    class="w-full rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  >
+                    <option value="resize">Resize</option>
+                    <option value="crop">Crop</option>
+                    <option value="rotate">Rotate</option>
+                    <option value="filter">Filter</option>
+                    <option value="thumbnail">Thumbnail</option>
+                  </select>
+                </div>
+
+                <div id="transform-fields" class="space-y-3"></div>
+
+                <div
+                  id="transform-result"
+                  hidden
+                  role="status"
+                  class="px-3 py-2 text-sm"
+                ></div>
+
+                <button
+                  id="transform-submit"
+                  type="submit"
+                  class="w-full rounded-lg border border-slate-700 px-4 py-2 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800/60 disabled:opacity-60"
+                >
+                  Apply transformation
+                </button>
+              </form>
+            </section>
+          </div>
+
+          <!-- metadata + owner actions -->
+          <div class="space-y-6 lg:col-span-2">
+            <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+              <h2 class="text-sm font-semibold text-slate-100">Details</h2>
+              <dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
+                <div>
+                  <dt class="text-[11px] uppercase tracking-wide text-slate-500">Size</dt>
+                  <dd id="meta-size" class="text-sm text-slate-200">—</dd>
+                </div>
+                <div>
+                  <dt class="text-[11px] uppercase tracking-wide text-slate-500">Dimensions</dt>
+                  <dd id="meta-dimensions" class="text-sm text-slate-200">—</dd>
+                </div>
+                <div>
+                  <dt class="text-[11px] uppercase tracking-wide text-slate-500">Type</dt>
+                  <dd id="meta-type" class="truncate text-sm text-slate-200">—</dd>
+                </div>
+                <div>
+                  <dt class="text-[11px] uppercase tracking-wide text-slate-500">Status</dt>
+                  <dd id="meta-status" class="text-sm text-slate-200">—</dd>
+                </div>
+                <div class="col-span-2">
+                  <dt class="text-[11px] uppercase tracking-wide text-slate-500">Encryption</dt>
+                  <dd id="meta-encryption" class="text-sm text-slate-200">—</dd>
+                </div>
+                <div class="col-span-2">
+                  <dt class="text-[11px] uppercase tracking-wide text-slate-500">Owner</dt>
+                  <dd id="meta-owner" class="break-all font-mono text-xs text-slate-300">—</dd>
+                </div>
+                <div>
+                  <dt class="text-[11px] uppercase tracking-wide text-slate-500">Uploaded</dt>
+                  <dd id="meta-created" class="text-sm text-slate-200">—</dd>
+                </div>
+                <div>
+                  <dt class="text-[11px] uppercase tracking-wide text-slate-500">Expires</dt>
+                  <dd id="meta-expires" class="text-sm text-slate-200">—</dd>
+                </div>
+                <div class="col-span-2">
+                  <dt class="text-[11px] uppercase tracking-wide text-slate-500">Image id</dt>
+                  <dd id="meta-id" class="break-all font-mono text-xs text-slate-400">—</dd>
+                </div>
+              </dl>
+            </section>
+
+            <section id="owner-panel" hidden class="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+              <h2 class="text-sm font-semibold text-slate-100">Owner actions</h2>
+
+              <form id="share-form" class="mt-4 space-y-3" novalidate>
+                <div class="space-y-1.5">
+                  <label for="share-user" class="block text-sm font-medium text-slate-300">Share with user id</label>
+                  <input
+                    id="share-user"
+                    type="text"
+                    placeholder="recipient JWT subject"
+                    class="w-full rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 font-mono text-xs text-slate-100 placeholder:font-sans placeholder:text-slate-600 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  />
+                  <p class="text-[11px] text-slate-600">No user search yet — paste the recipient's account id.</p>
+                </div>
+
+                <div class="space-y-1.5">
+                  <label for="share-hours" class="block text-sm font-medium text-slate-300">
+                    Expires in hours <span class="font-normal text-slate-600">(optional)</span>
+                  </label>
+                  <input
+                    id="share-hours"
+                    type="number"
+                    min="1"
+                    max="720"
+                    placeholder="e.g. 24"
+                    class="w-full rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  />
+                </div>
+
+                <div id="share-result" hidden role="status" class="px-3 py-2 text-sm"></div>
+
+                <button
+                  id="share-submit"
+                  type="submit"
+                  class="w-full rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-sm font-medium text-sky-300 transition hover:bg-sky-500/20 disabled:opacity-60"
+                >
+                  Share
+                </button>
+              </form>
+
+              <hr class="my-5 border-slate-800" />
+
+              <form id="revoke-form" class="space-y-3" novalidate>
+                <div class="space-y-1.5">
+                  <label for="revoke-user" class="block text-sm font-medium text-slate-300">Revoke access</label>
+                  <input
+                    id="revoke-user"
+                    type="text"
+                    placeholder="user id to remove"
+                    class="w-full rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 font-mono text-xs text-slate-100 placeholder:font-sans placeholder:text-slate-600 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  />
+                </div>
+
+                <div id="revoke-result" hidden role="status" class="px-3 py-2 text-sm"></div>
+
+                <button
+                  id="revoke-submit"
+                  type="submit"
+                  class="w-full rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-200 transition hover:border-slate-600 hover:bg-slate-800/60 disabled:opacity-60"
+                >
+                  Revoke
+                </button>
+              </form>
+
+              <hr class="my-5 border-slate-800" />
+
+              <button
+                id="delete"
+                type="button"
+                class="w-full rounded-lg border border-rose-500/40 px-4 py-2 text-sm font-medium text-rose-300 transition hover:bg-rose-950/40 disabled:opacity-60"
+              >
+                Delete image
+              </button>
+              <p class="mt-2 text-[11px] text-slate-600">Deleting removes the metadata and the stored bytes.</p>
+            </section>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script type="module" src="js/image.js"></script>
+  </body>
+</html>
