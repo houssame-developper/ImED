@@ -170,7 +170,6 @@ sequenceDiagram
    because the image already fit the requested box.
 
 ### 3. Encryption and encrypted-file exchange
-
 ```mermaid
 sequenceDiagram
     autonumber
@@ -186,7 +185,7 @@ sequenceDiagram
 
     O->>A: GET /images/{id}/encrypted
     A->>M: read the stored ciphertext
-    A-->>O: <name>.enc (application/octet-stream)
+    A-->>O: filename.enc (application/octet-stream)
 
     Note over O,F: the .enc file is transferred outside the app (email, USB, chat)
 
@@ -194,7 +193,7 @@ sequenceDiagram
     A->>A: decrypt with the app key, verify the GCM tag
     A->>A: detect the image format from the decrypted bytes
     A-->>F: decrypted image (image/png, image/jpeg, …)
-    Note over A,M: decryption happens in memory; nothing is stored
+    Note over A,M: decryption happens in memory, nothing is stored
 ```
 
 **Step by step:**
