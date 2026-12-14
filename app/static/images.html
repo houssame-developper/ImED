@@ -60,6 +60,37 @@
         </div>
       </header>
 
+      <section class="mt-6 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div class="min-w-0">
+            <h2 class="text-sm font-semibold text-slate-100">Have a share code?</h2>
+            <p class="mt-0.5 text-xs text-slate-500">
+              Enter the code the owner sent you to add their image to your gallery.
+            </p>
+          </div>
+          <form id="redeem-form" class="flex items-center gap-2" novalidate>
+            <label for="redeem-code" class="sr-only">Share code</label>
+            <input
+              id="redeem-code"
+              type="text"
+              placeholder="XXXX-XXXX"
+              maxlength="12"
+              autocomplete="off"
+              spellcheck="false"
+              class="w-36 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-center font-mono text-sm uppercase tracking-widest text-slate-100 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+            />
+            <button
+              id="redeem-submit"
+              type="submit"
+              class="rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-sm font-medium text-sky-300 transition hover:bg-sky-500/20 disabled:opacity-60"
+            >
+              Redeem
+            </button>
+          </form>
+        </div>
+        <p id="redeem-result" hidden role="status" class="mt-2 text-xs"></p>
+      </section>
+
       <p id="loading" class="mt-8 text-sm text-slate-500">Loading images…</p>
 
       <section

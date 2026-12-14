@@ -12,7 +12,12 @@ from app.repo.image import ImageRepo
 from app.repo.user import UserRepo
 from app.schemas.image import (
     ImageProcessStatus,
+    ImageRedeemRequest,
+    ImageRedeemResponse,
     ImageResponse,
+    ImageShareCodeRequest,
+    ImageShareCodeResponse,
+    ImageShareInfo,
     ImageShareRequest,
     ImageShareResponse,
     ImageTransformRequest,
@@ -108,6 +113,17 @@ async def open_encrypted_image(
     )
 
 
+@router.post("/redeem", response_model=ImageRedeemResponse)
+async def redeem_share_code(
+    payload: ImageRedeemRequest,
+    current_user: dict = Depends(get_current_user),
+    service: ImageService = Depends(get_image_service),
+):
+    """Redeem a one-time share code and gain access to the image."""
+    result = await service.redeem_share_code(payload.code, current_user["id"])
+    return ImageRedeemResponse(**result)
+
+
 @router.get("/{image_id}", response_model=ImageResponse)
 async def get_image(
     image_id: str,
@@ -160,6 +176,32 @@ async def download_encrypted_image(
         media_type="application/octet-stream",
         headers={"Content-Disposition": f'attachment; filename="{safe_name}.enc"'},
     )
+
+
+@router.post("/{image_id}/share-code", response_model=ImageShareCodeResponse)
+async def create_share_code(
+    image_id: str,
+    payload: ImageShareCodeRequest,
+    current_user: dict = Depends(get_current_user),
+    service: ImageService = Depends(get_image_service),
+):
+    """Create a single-use code that grants access to the image (owner only)."""
+    result = await service.create_share_code(
+        image_id,
+        current_user["id"],
+        payload.expires_in_hours,
+    )
+    return ImageShareCodeResponse(**result)
+
+
+@router.get("/{image_id}/shares", response_model=list[ImageShareInfo])
+async def list_image_shares(
+    image_id: str,
+    current_user: dict = Depends(get_current_user),
+    service: ImageService = Depends(get_image_service),
+):
+    """List users with access to the image (owner only)."""
+    return await service.list_shares(image_id, current_user["id"])
 
 
 @router.post("/{image_id}/share", response_model=ImageShareResponse)

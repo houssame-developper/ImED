@@ -20,7 +20,9 @@ ImED demonstrates a small but complete async backend:
   to authorised users through a decrypt-on-read endpoint.
 - **Encrypted file exchange** — download the raw ciphertext as `<name>.enc`; another logged-in user
   opens it through the UI to recover the image.
-- **Sharing** — owner grants and revokes time-limited access to other users.
+- **Sharing** — the owner creates a one-time, expiring code (stored in Redis), the recipient
+  redeems it from the gallery, and the owner can list or revoke everyone with access. Direct
+  sharing by user id is still available as an advanced option.
 - **Retention** — every image expires two days after upload and is removed by an hourly purge job.
 - **Protection** — per-route Redis rate limits, request-body limits and CORS.
 
@@ -75,7 +77,7 @@ flowchart LR
         Beat["Celery beat<br/>hourly schedule"]
     end
 
-    Redis[("Redis<br/>DB 0 broker · DB 2 rate limit<br/>DB 3 auth state")]
+    Redis[("Redis<br/>DB 0 broker · DB 2 rate limit<br/>DB 3 auth state + share codes")]
 
     UI -->|"HTTP JSON / multipart"| MW
     MW --> Routes
@@ -103,7 +105,8 @@ flowchart LR
    `encrypted`, `expires_at`).
 6. **GridFS** stores the actual bytes, either plaintext or AES-GCM ciphertext.
 7. **Redis DB 0** is the Celery broker; the API publishes tasks there and the worker consumes them.
-8. **Redis DB 2** holds fixed-window rate-limit counters; **DB 3** holds authentication state.
+8. **Redis DB 2** holds fixed-window rate-limit counters; **DB 3** holds authentication state
+   and the one-time share codes.
 9. **Celery worker** runs transforms and the retention purge in a separate process.
 10. **Celery beat** publishes the hourly `images.purge_expired` schedule.
 
@@ -216,7 +219,65 @@ sequenceDiagram
 > **Security note:** the key is application-wide, so the `.enc` file itself is the secret. Holding
 > the file is enough to open it; this is file-based sharing, not per-recipient key management.
 
-### 4. Image lifecycle and retention
+### 4. Sharing with one-time codes
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant O as Owner (browser)
+    participant A as FastAPI API
+    participant R as Redis (share codes)
+    participant M as MongoDB
+    participant F as Recipient (browser)
+
+    O->>A: POST /images/{id}/share-code {expires_in_hours}
+    A->>A: check owner + image expiry
+    A->>R: SET share:code:<CODE> {image_id, owner_id, expires_at} EX ttl
+    A-->>O: 200 {code: "K7F2-9QXM", expires_at}
+
+    Note over O,F: the code leaves the app (chat, email, or spoken aloud)
+
+    F->>A: POST /images/redeem {code}
+    A->>R: GET share:code:<CODE>
+    R-->>A: payload (or nothing)
+
+    alt unknown, expired or already used
+        A-->>F: 404 invalid or expired share code
+    else valid code
+        A->>M: $push shared_with {user_id, expires_at}
+        A->>R: DEL share:code:<CODE>
+        A-->>F: 200 {image_id, expires_at}
+        F->>A: GET /images (the gallery now includes it)
+    end
+
+    O->>A: GET /images/{id}/shares
+    A->>M: read shared_with + resolve emails
+    A-->>O: recipients with expiry and active/expired status
+```
+
+**Step by step:**
+
+1. **Create** — only the owner may create a code. The expiry defaults to 24 hours, can be 1 hour
+   to 30 days, and is always capped at the image's own expiry.
+2. **Store** — the API generates 8 random characters from an unambiguous alphabet
+   (`K7F2-9QXM`) and writes `share:code:<CODE>` to Redis DB 3 with a TTL equal to the expiry.
+3. **Deliver** — the owner copies the code and sends it outside the app. It is a bearer secret:
+   anyone holding it can redeem it once.
+4. **Redeem** — the recipient enters the code in the gallery. Case, spaces and dashes are ignored,
+   so `k7f2 9qxm` works too.
+5. **Reject** — unknown, expired or already-used codes return `404`; redeeming your own code
+   returns `409` and leaves the code intact for a real recipient.
+6. **Grant** — a valid code appends the caller to `shared_with` in MongoDB with the code's expiry,
+   then deletes the key, making the code single-use.
+7. **Refresh** — the recipient's gallery reloads and the image appears with a *shared* badge.
+8. **Manage** — `GET /images/{id}/shares` lists recipients with their email, expiry and status;
+   `DELETE /images/{id}/share/{user_id}` revokes access immediately.
+
+> **Security note:** codes are short enough to type, so redemption is rate-limited to 10 attempts
+> per minute per IP, and codes are one-time. Do not post a code publicly — possession is the
+> credential.
+
+### 5. Image lifecycle and retention
 
 ```mermaid
 flowchart TD
@@ -359,9 +420,10 @@ celery -A app.config.celery beat --loglevel=INFO --schedule=/tmp/celerybeat-sche
 |---|---|
 | `login.html` / `register.html` | Sign in or create an account (password ≥ 8 characters) |
 | `upload.html` | Pick or drop an image, then upload it |
-| `images.html` | Gallery of owned and shared images, with status and encryption badges |
-| `image.html` | Detail: preview, metadata, download, encrypt, transform, share/revoke, delete |
+| `images.html` | Gallery of owned and shared images, with a share-code redemption box |
+| `image.html` | Detail: preview, metadata, download, encrypt, transform, share codes, access list, delete |
 | `open.html` | Open a received `.enc` file and preview/download the decrypted image |
+| `profile.html` | Account details, copyable user id, and email/name/password updates |
 
 On the detail page:
 
@@ -379,8 +441,14 @@ On the detail page:
 
 - **Encrypt** — encrypts the stored bytes; the preview stays visible because ImED decrypts it for
   display. The page then offers **Download decrypted** and **Download encrypted**.
-- **Share** — paste the recipient's user id; access can expire after N hours.
+- **Share** — create a **one-time code** (1 hour, 24 hours, 3 days, 7 days or custom), copy it and
+  send it to the recipient. They paste it into the **Have a share code?** box on their gallery.
+  **People with access** lists everyone, with expiry and a **Revoke** button. Sharing directly by
+  user id is available under **Advanced**; each user can copy their id from the **Profile** page.
 - **Delete** — permanently removes metadata and bytes.
+
+On the **Profile** page you can copy your user id, change your email or display name, and set a new
+password (at least 8 characters).
 
 ### API quick reference
 
@@ -397,11 +465,14 @@ All routes are under `/api/v1`; protected routes need `Authorization: Bearer <ac
 | DELETE | `/users/me` | bearer | Delete the account |
 | POST | `/images/upload` | bearer | Upload a multipart image |
 | GET | `/images` | bearer | List owned + shared images |
+| POST | `/images/redeem` | bearer | Redeem a one-time share code |
 | POST | `/images/open-encrypted` | bearer | Decrypt an uploaded `.enc` file |
 | GET | `/images/{id}` | bearer | Metadata and current status |
 | GET | `/images/{id}/content` | bearer | Stored bytes |
 | GET | `/images/{id}/encrypted` | bearer | Ciphertext as `<name>.enc` |
-| POST | `/images/{id}/share` | owner | Grant access (optional expiry) |
+| POST | `/images/{id}/share-code` | owner | Create a one-time share code |
+| GET | `/images/{id}/shares` | owner | List users with access |
+| POST | `/images/{id}/share` | owner | Grant access by user id (optional expiry) |
 | DELETE | `/images/{id}/share/{user_id}` | owner | Revoke access |
 | POST | `/images/{id}/encrypt` | owner | Encrypt bytes at rest |
 | POST | `/images/{id}/decrypt` | bearer | Decrypted bytes |
@@ -437,6 +508,20 @@ curl -s http://localhost:8000/api/v1/images/$ID/encrypted \
 curl -s -X POST http://localhost:8000/api/v1/images/open-encrypted \
   -H "Authorization: Bearer $OTHER_TOKEN" \
   -F file=@photo.png.enc -o restored.png
+
+# 6. Share with a one-time code: the owner creates it, the recipient redeems it
+CODE=$(curl -s -X POST http://localhost:8000/api/v1/images/$ID/share-code \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"expires_in_hours":24}' | jq -r .code)
+curl -s -X POST http://localhost:8000/api/v1/images/redeem \
+  -H "Authorization: Bearer $OTHER_TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"code\":\"$CODE\"}"
+
+# 7. See who has access, then revoke one recipient
+curl -s http://localhost:8000/api/v1/images/$ID/shares \
+  -H "Authorization: Bearer $TOKEN"
+curl -s -X DELETE http://localhost:8000/api/v1/images/$ID/share/$OTHER_USER_ID \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 ### Tests and lint
@@ -448,6 +533,9 @@ uv run ruff check .
 
 ### Behaviour notes
 
+- Share codes are **single-use** and stored in Redis with a TTL. A code stops working when it is
+  redeemed, when its TTL passes, or when the image expires — whichever happens first.
+- Redemption is rate-limited to **10 requests per minute per IP** to make guessing impractical.
 - Images expire **2 days** after upload; the hourly purge removes metadata and bytes.
 - The metadata `width`, `height` and `size_bytes` fields are captured at upload time and are not
   recalculated after a transform; the detail page shows the real decoded dimensions in the result

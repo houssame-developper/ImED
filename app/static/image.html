@@ -183,66 +183,114 @@
             <section id="owner-panel" hidden class="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
               <h2 class="text-sm font-semibold text-slate-100">Owner actions</h2>
 
-              <form id="share-form" class="mt-4 space-y-3" novalidate>
-                <div class="space-y-1.5">
-                  <label for="share-user" class="block text-sm font-medium text-slate-300">Share with user id</label>
-                  <input
-                    id="share-user"
-                    type="text"
-                    placeholder="recipient JWT subject"
-                    class="w-full rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 font-mono text-xs text-slate-100 placeholder:font-sans placeholder:text-slate-600 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
-                  />
-                  <p class="text-[11px] text-slate-600">No user search yet — paste the recipient's account id.</p>
-                </div>
+              <div class="mt-4 rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+                <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-400">Share code</h3>
+                <p class="mt-1 text-[11px] text-slate-500">
+                  Create a one-time code and send it to anyone. They redeem it from their gallery.
+                </p>
 
-                <div class="space-y-1.5">
-                  <label for="share-hours" class="block text-sm font-medium text-slate-300">
-                    Expires in hours <span class="font-normal text-slate-600">(optional)</span>
-                  </label>
-                  <input
-                    id="share-hours"
-                    type="number"
-                    min="1"
-                    max="720"
-                    placeholder="e.g. 24"
-                    class="w-full rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
-                  />
-                </div>
+                <form id="share-code-form" class="mt-3 flex flex-wrap items-end gap-2" novalidate>
+                  <div class="min-w-[9rem] flex-1 space-y-1.5">
+                    <label for="share-code-expiry" class="block text-xs font-medium text-slate-300">Valid for</label>
+                    <select
+                      id="share-code-expiry"
+                      class="w-full rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                    >
+                      <option value="1">1 hour</option>
+                      <option value="24" selected>24 hours</option>
+                      <option value="72">3 days</option>
+                      <option value="168">7 days</option>
+                      <option value="custom">Custom…</option>
+                    </select>
+                  </div>
 
-                <div id="share-result" hidden role="status" class="px-3 py-2 text-sm"></div>
+                  <div id="share-code-custom-wrap" hidden class="w-24 space-y-1.5">
+                    <label for="share-code-custom" class="block text-xs font-medium text-slate-300">Hours</label>
+                    <input
+                      id="share-code-custom"
+                      type="number"
+                      min="1"
+                      max="720"
+                      value="24"
+                      class="w-full rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                    />
+                  </div>
 
-                <button
-                  id="share-submit"
-                  type="submit"
-                  class="w-full rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-sm font-medium text-sky-300 transition hover:bg-sky-500/20 disabled:opacity-60"
+                  <button
+                    id="share-code-submit"
+                    type="submit"
+                    class="rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-sm font-medium text-sky-300 transition hover:bg-sky-500/20 disabled:opacity-60"
+                  >
+                    Create code
+                  </button>
+                </form>
+
+                <div
+                  id="share-code-result"
+                  hidden
+                  class="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-950/40 p-3"
                 >
-                  Share
-                </button>
-              </form>
-
-              <hr class="my-5 border-slate-800" />
-
-              <form id="revoke-form" class="space-y-3" novalidate>
-                <div class="space-y-1.5">
-                  <label for="revoke-user" class="block text-sm font-medium text-slate-300">Revoke access</label>
-                  <input
-                    id="revoke-user"
-                    type="text"
-                    placeholder="user id to remove"
-                    class="w-full rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 font-mono text-xs text-slate-100 placeholder:font-sans placeholder:text-slate-600 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
-                  />
+                  <p class="text-[11px] uppercase tracking-wide text-emerald-300/80">Share code</p>
+                  <div class="mt-1 flex flex-wrap items-center gap-2">
+                    <code id="share-code-value" class="rounded-md bg-slate-950/80 px-3 py-1.5 font-mono text-lg tracking-[0.2em] text-emerald-200"></code>
+                    <button
+                      id="share-code-copy"
+                      type="button"
+                      class="rounded-lg border border-emerald-500/40 px-3 py-1.5 text-xs text-emerald-200 transition hover:bg-emerald-900/40"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                  <p id="share-code-expires" class="mt-2 text-[11px] text-emerald-200/70"></p>
                 </div>
+              </div>
 
-                <div id="revoke-result" hidden role="status" class="px-3 py-2 text-sm"></div>
+              <div class="mt-5">
+                <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-400">People with access</h3>
+                <p id="shares-empty" class="mt-2 text-xs text-slate-500">Nobody else has access yet.</p>
+                <ul id="shares-list" class="mt-2 space-y-2"></ul>
+              </div>
 
-                <button
-                  id="revoke-submit"
-                  type="submit"
-                  class="w-full rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-200 transition hover:border-slate-600 hover:bg-slate-800/60 disabled:opacity-60"
-                >
-                  Revoke
-                </button>
-              </form>
+              <details class="mt-5 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+                <summary class="cursor-pointer text-xs font-medium text-slate-300">Advanced: share by user id</summary>
+
+                <form id="share-form" class="mt-3 space-y-3" novalidate>
+                  <div class="space-y-1.5">
+                    <label for="share-user" class="block text-sm font-medium text-slate-300">Share with user id</label>
+                    <input
+                      id="share-user"
+                      type="text"
+                      placeholder="recipient user id"
+                      class="w-full rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 font-mono text-xs text-slate-100 placeholder:font-sans placeholder:text-slate-600 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                    />
+                    <p class="text-[11px] text-slate-600">The recipient can copy this id from their Profile page.</p>
+                  </div>
+
+                  <div class="space-y-1.5">
+                    <label for="share-hours" class="block text-sm font-medium text-slate-300">
+                      Expires in hours <span class="font-normal text-slate-600">(optional)</span>
+                    </label>
+                    <input
+                      id="share-hours"
+                      type="number"
+                      min="1"
+                      max="720"
+                      placeholder="e.g. 24"
+                      class="w-full rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                    />
+                  </div>
+
+                  <div id="share-result" hidden role="status" class="px-3 py-2 text-sm"></div>
+
+                  <button
+                    id="share-submit"
+                    type="submit"
+                    class="w-full rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-200 transition hover:border-slate-600 hover:bg-slate-800/60 disabled:opacity-60"
+                  >
+                    Share
+                  </button>
+                </form>
+              </details>
 
               <hr class="my-5 border-slate-800" />
 

@@ -8,6 +8,7 @@ const LINKS = [
   { href: "images.html", label: "Gallery" },
   { href: "upload.html", label: "Upload" },
   { href: "open.html", label: "Open encrypted" },
+  { href: "profile.html", label: "Profile" },
 ];
 
 /**
@@ -147,6 +148,24 @@ export function formatBytes(value) {
 
 export function formatDate(value) {
   return value ? new Date(value).toLocaleString() : "—";
+}
+
+/** Copy text to the clipboard, with a fallback for older browsers. */
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.append(area);
+    area.select();
+    const copied = document.execCommand("copy");
+    area.remove();
+    return copied;
+  }
 }
 
 /** "18 minutes left" style label for the 2-day expiry. */

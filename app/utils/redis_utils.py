@@ -119,6 +119,14 @@ class AsyncRedisClient:
             logger.error(f"Redis async DELETE error: {e}")
             return False
 
+    async def exists(self, key: str) -> bool:
+        """Check if a key exists in Redis."""
+        try:
+            return bool(await self.client.exists(key))
+        except Exception as e:
+            logger.error(f"Redis async EXISTS error: {e}")
+            return False
+
 
 # Singleton instances
 redis_client = RedisClient()

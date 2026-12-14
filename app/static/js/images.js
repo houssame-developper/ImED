@@ -24,6 +24,10 @@ const count = document.getElementById("count");
 const search = document.getElementById("search");
 const refresh = document.getElementById("refresh");
 const loading = document.getElementById("loading");
+const redeemForm = document.getElementById("redeem-form");
+const redeemCode = document.getElementById("redeem-code");
+const redeemSubmit = document.getElementById("redeem-submit");
+const redeemResult = document.getElementById("redeem-result");
 const me = currentUserId();
 
 let all = [];
@@ -176,6 +180,36 @@ function lockPlaceholder() {
 }
 
 /* --- wiring ------------------------------------------------------------ */
+
+redeemForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  redeemResult.hidden = true;
+
+  const code = redeemCode.value.trim();
+  if (!code) {
+    toast("Enter a share code.", "error");
+    return;
+  }
+
+  redeemSubmit.disabled = true;
+  redeemSubmit.textContent = "Redeeming…";
+  try {
+    const result = await api("/images/redeem", { method: "POST", body: { code } });
+    redeemResult.className = "rounded-lg text-emerald-300";
+    redeemResult.textContent = `Code accepted — image ${result.image_id} is now shared with you.`;
+    redeemResult.hidden = false;
+    redeemCode.value = "";
+    toast("Share code redeemed.", "success");
+    await load();
+  } catch (error) {
+    redeemResult.className = "rounded-lg text-rose-300";
+    redeemResult.textContent = error.message;
+    redeemResult.hidden = false;
+  } finally {
+    redeemSubmit.disabled = false;
+    redeemSubmit.textContent = "Redeem";
+  }
+});
 
 search.addEventListener("input", render);
 refresh.addEventListener("click", () => run(load));

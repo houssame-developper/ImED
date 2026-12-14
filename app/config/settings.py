@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     allowed_image_types: str = "jpg,jpeg,png,webp"
     request_max_bytes: int = 12582912
 
+    # Share codes (one-time, stored in Redis with a TTL)
+    share_code_default_hours: int = 24
+    share_code_max_hours: int = 720
+
     # CORS settings
     cors_allowed_origins: list[str] = [
         "http://localhost:3000",
@@ -61,6 +65,8 @@ class Settings(BaseSettings):
         "/api/v1/auth/login": 10,
         "/api/v1/auth/register": 5,
         "/api/v1/images/{image_id}/decrypt": 5,
+        # Codes are short, so throttle redemption attempts against guessing.
+        "/api/v1/images/redeem": 10,
     }
 
     # Logging

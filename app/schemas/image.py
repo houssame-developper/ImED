@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class ImageUpload(BaseModel):
@@ -56,6 +56,53 @@ class ImageShareResponse(BaseModel):
     image_id: str = Field(..., description="Image unique identifier")
     user_id: str = Field(..., description="User id that received access")
     expires_at: datetime | None = Field(None, description="When the share expires")
+
+
+class ImageShareCodeRequest(BaseModel):
+    """Request body for creating a one-time share code."""
+
+    expires_in_hours: int | None = Field(
+        None,
+        gt=0,
+        le=24 * 30,
+        description="How long the code stays valid; defaults to the server setting",
+    )
+
+
+class ImageShareCodeResponse(BaseModel):
+    """A fresh share code and the moment it stops working."""
+
+    image_id: str = Field(..., description="Image unique identifier")
+    code: str = Field(..., description="One-time code shown as XXXX-XXXX")
+    expires_at: datetime = Field(..., description="When the code expires")
+
+
+class ImageRedeemRequest(BaseModel):
+    """Request body for redeeming a share code."""
+
+    code: str = Field(
+        ...,
+        min_length=4,
+        max_length=32,
+        description="Code received from the image owner (case and dashes ignored)",
+    )
+
+
+class ImageRedeemResponse(BaseModel):
+    """Result of redeeming a share code."""
+
+    image_id: str = Field(..., description="Image the caller can now access")
+    expires_at: datetime = Field(..., description="When the granted access expires")
+
+
+class ImageShareInfo(BaseModel):
+    """One row in the owner's 'people with access' list."""
+
+    user_id: str = Field(..., description="User id that received access")
+    email: EmailStr | None = Field(None, description="Recipient email, when still available")
+    granted_at: datetime | None = Field(None, description="When access was granted")
+    expires_at: datetime | None = Field(None, description="When the share expires")
+    active: bool = Field(..., description="False once the share expiry has passed")
 
 
 class ImageTransformRequest(BaseModel):

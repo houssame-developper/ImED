@@ -12,6 +12,7 @@ import {
   downloadBlob,
   filenameFor,
   escapeHtml,
+  copyText,
 } from "./ui.js";
 
 requireAuth();
@@ -59,10 +60,17 @@ const shareHours = document.getElementById("share-hours");
 const shareSubmit = document.getElementById("share-submit");
 const shareResult = document.getElementById("share-result");
 
-const revokeForm = document.getElementById("revoke-form");
-const revokeUser = document.getElementById("revoke-user");
-const revokeSubmit = document.getElementById("revoke-submit");
-const revokeResult = document.getElementById("revoke-result");
+const shareCodeForm = document.getElementById("share-code-form");
+const shareCodeExpiry = document.getElementById("share-code-expiry");
+const shareCodeCustomWrap = document.getElementById("share-code-custom-wrap");
+const shareCodeCustom = document.getElementById("share-code-custom");
+const shareCodeSubmit = document.getElementById("share-code-submit");
+const shareCodeResult = document.getElementById("share-code-result");
+const shareCodeValue = document.getElementById("share-code-value");
+const shareCodeExpires = document.getElementById("share-code-expires");
+const shareCodeCopy = document.getElementById("share-code-copy");
+const sharesList = document.getElementById("shares-list");
+const sharesEmpty = document.getElementById("shares-empty");
 
 if (!imageId) {
   location.replace("images.html");
@@ -93,6 +101,7 @@ async function load() {
   render();
   loading.hidden = true;
   content.hidden = false;
+  loadShares();
   loadPreview();
 }
 
@@ -444,6 +453,106 @@ transformForm.addEventListener("submit", async (event) => {
 
 /* --- sharing ----------------------------------------------------------- */
 
+shareCodeExpiry.addEventListener("change", () => {
+  shareCodeCustomWrap.hidden = shareCodeExpiry.value !== "custom";
+});
+
+function shareCodeHours() {
+  const raw =
+    shareCodeExpiry.value === "custom" ? shareCodeCustom.value : shareCodeExpiry.value;
+  return Number(raw);
+}
+
+shareCodeForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const hours = shareCodeHours();
+  if (!Number.isFinite(hours) || hours < 1) {
+    toast("Choose how long the code should stay valid.", "error");
+    return;
+  }
+
+  shareCodeSubmit.disabled = true;
+  shareCodeSubmit.textContent = "Creating…";
+  try {
+    const result = await api(`/images/${encodeURIComponent(image.id)}/share-code`, {
+      method: "POST",
+      body: { expires_in_hours: hours },
+    });
+    shareCodeValue.textContent = result.code;
+    shareCodeExpires.textContent = `Expires ${formatDate(result.expires_at)}. Send it to the person who should get access.`;
+    shareCodeResult.hidden = false;
+    toast("Share code created.", "success");
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    shareCodeSubmit.disabled = false;
+    shareCodeSubmit.textContent = "Create code";
+  }
+});
+
+shareCodeCopy.addEventListener("click", async () => {
+  const copied = await copyText(shareCodeValue.textContent || "");
+  toast(
+    copied ? "Share code copied." : "Could not copy the code.",
+    copied ? "success" : "error"
+  );
+});
+
+/** Render the owner's "people with access" list. */
+async function loadShares() {
+  if (!image || image.owner_id !== me) return;
+  try {
+    const shares = await api(`/images/${encodeURIComponent(image.id)}/shares`);
+    sharesEmpty.hidden = shares.length > 0;
+    sharesList.innerHTML = shares.map(shareRow).join("");
+  } catch (error) {
+    sharesList.innerHTML = "";
+    sharesEmpty.hidden = false;
+    sharesEmpty.textContent = error.message;
+  }
+}
+
+function shareRow(share) {
+  const label = share.email || share.user_id;
+  const expiry = share.active
+    ? share.expires_at
+      ? `Expires ${formatDate(share.expires_at)}`
+      : "No expiry"
+    : "Expired";
+
+  return `<li class="rounded-lg border border-slate-800 bg-slate-950/50 p-2.5">
+    <div class="flex items-start justify-between gap-2">
+      <div class="min-w-0">
+        <p class="truncate text-sm text-slate-200" title="${escapeHtml(label)}">${escapeHtml(label)}</p>
+        <p class="break-all font-mono text-[10px] text-slate-500">${escapeHtml(share.user_id)}</p>
+        <p class="mt-1 text-[11px] ${share.active ? "text-slate-500" : "text-rose-300"}">${escapeHtml(expiry)}</p>
+      </div>
+      <button type="button" data-revoke="${escapeHtml(share.user_id)}"
+              class="shrink-0 rounded-lg border border-rose-500/40 px-2.5 py-1 text-xs text-rose-300 transition hover:bg-rose-950/40 disabled:opacity-60">
+        Revoke
+      </button>
+    </div>
+  </li>`;
+}
+
+sharesList.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-revoke]");
+  if (!button) return;
+  run(async () => {
+    button.disabled = true;
+    try {
+      await api(
+        `/images/${encodeURIComponent(image.id)}/share/${encodeURIComponent(button.dataset.revoke)}`,
+        { method: "DELETE" }
+      );
+      toast("Access revoked.", "success");
+      await loadShares();
+    } finally {
+      if (button.isConnected) button.disabled = false;
+    }
+  });
+});
+
 shareForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   shareResult.hidden = true;
@@ -479,40 +588,6 @@ shareForm.addEventListener("submit", async (event) => {
   } finally {
     shareSubmit.disabled = false;
     shareSubmit.textContent = "Share";
-  }
-});
-
-revokeForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  revokeResult.hidden = true;
-
-  const userId = revokeUser.value.trim();
-  if (!userId) {
-    toast("Enter the user id to revoke.", "error");
-    return;
-  }
-
-  revokeSubmit.disabled = true;
-  revokeSubmit.textContent = "Revoking…";
-  try {
-    await api(
-      `/images/${encodeURIComponent(image.id)}/share/${encodeURIComponent(userId)}`,
-      { method: "DELETE" }
-    );
-    revokeResult.className =
-      "rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-sm text-emerald-200";
-    revokeResult.textContent = `Access for ${userId} revoked.`;
-    revokeResult.hidden = false;
-    revokeUser.value = "";
-    toast("Access revoked.", "success");
-  } catch (error) {
-    revokeResult.className =
-      "rounded-lg border border-rose-500/40 bg-rose-950/50 px-3 py-2 text-sm text-rose-200";
-    revokeResult.textContent = error.message;
-    revokeResult.hidden = false;
-  } finally {
-    revokeSubmit.disabled = false;
-    revokeSubmit.textContent = "Revoke";
   }
 });
 

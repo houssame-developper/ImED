@@ -68,6 +68,33 @@ class FakeService:
         self.calls.append(("share", (image_id, owner_id, target_user_id, expires_in_hours)))
         return {"user_id": target_user_id, "expires_at": None}
 
+    async def create_share_code(self, image_id, owner_id, expires_in_hours=None):
+        self.calls.append(("create_share_code", (image_id, owner_id, expires_in_hours)))
+        return {
+            "image_id": image_id,
+            "code": "K7F2-9QXM",
+            "expires_at": datetime.now(UTC) + timedelta(hours=24),
+        }
+
+    async def redeem_share_code(self, code, user_id):
+        self.calls.append(("redeem_share_code", (code, user_id)))
+        return {
+            "image_id": "abc",
+            "expires_at": datetime.now(UTC) + timedelta(hours=24),
+        }
+
+    async def list_shares(self, image_id, owner_id):
+        self.calls.append(("list_shares", (image_id, owner_id)))
+        return [
+            {
+                "user_id": "user-2",
+                "email": "user2@example.com",
+                "granted_at": None,
+                "expires_at": None,
+                "active": True,
+            }
+        ]
+
     async def revoke(self, image_id, owner_id, target_user_id):
         self.calls.append(("revoke", (image_id, owner_id, target_user_id)))
 
@@ -160,6 +187,40 @@ def test_share_and_revoke(client, service):
         ("share", ("abc", USER_ID, "user-2", 24)),
         ("revoke", ("abc", USER_ID, "user-2")),
     ]
+
+
+def test_create_share_code_returns_a_code(client, service):
+    response = client.post(f"{IMAGE_URL}/abc/share-code", json={"expires_in_hours": 24})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["image_id"] == "abc"
+    assert body["code"] == "K7F2-9QXM"
+    assert service.calls == [("create_share_code", ("abc", USER_ID, 24))]
+
+
+def test_redeem_share_code_grants_access(client, service):
+    response = client.post(f"{IMAGE_URL}/redeem", json={"code": "k7f2-9qxm"})
+
+    assert response.status_code == 200
+    assert response.json()["image_id"] == "abc"
+    assert service.calls == [("redeem_share_code", ("k7f2-9qxm", USER_ID))]
+
+
+def test_list_shares_returns_recipients(client, service):
+    response = client.get(f"{IMAGE_URL}/abc/shares")
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "user_id": "user-2",
+            "email": "user2@example.com",
+            "granted_at": None,
+            "expires_at": None,
+            "active": True,
+        }
+    ]
+    assert service.calls == [("list_shares", ("abc", USER_ID))]
 
 
 def test_encrypt_returns_updated_metadata(client, service):

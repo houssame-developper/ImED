@@ -11,6 +11,7 @@ from app.repo.image import ImageRepo
 from app.repo.user import UserRepo
 from app.schemas.image import ImageResponse
 from app.service.encryption import EncryptionService
+from app.service.share_codes import ShareCodeService, format_code
 from fastapi import HTTPException, UploadFile, status
 from PIL import Image
 
@@ -26,11 +27,18 @@ def _as_utc(value: datetime) -> datetime:
 class ImageService:
     """Create, read, share and purge images; enforce ownership and expiry."""
 
-    def __init__(self, storage: FileStorage, repo: ImageRepo, users: UserRepo) -> None:
+    def __init__(
+        self,
+        storage: FileStorage,
+        repo: ImageRepo,
+        users: UserRepo,
+        share_codes: ShareCodeService | None = None,
+    ) -> None:
         self.storage = storage
         self.repo = repo
         self.users = users
         self.crypto = EncryptionService()
+        self.share_codes = share_codes or ShareCodeService()
 
     # --- upload / read ---------------------------------------------------
 
@@ -142,6 +150,97 @@ class ImageService:
         self._require_owner(doc, owner_id)
         if not await self.repo.revoke_access(doc["_id"], owner_id, target_user_id):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "share not found")
+
+    async def create_share_code(
+        self,
+        image_id: str,
+        owner_id: str,
+        expires_in_hours: int | None = None,
+    ) -> dict[str, Any]:
+        """Owner creates a single-use code that grants access to this image."""
+        doc = await self._get_doc(image_id)
+        self._require_owner(doc, owner_id)
+        self._ensure_not_expired(doc)
+
+        hours = expires_in_hours or settings.share_code_default_hours
+        hours = min(hours, settings.share_code_max_hours)
+        expires_at = datetime.now(UTC) + timedelta(hours=hours)
+
+        # A code can never outlive the temporary image itself.
+        image_expires = doc.get("expires_at")
+        if image_expires is not None:
+            expires_at = min(expires_at, _as_utc(image_expires))
+
+        created = await self.share_codes.create(image_id, owner_id, expires_at)
+        return {
+            "image_id": image_id,
+            "code": format_code(created["code"]),
+            "expires_at": created["expires_at"],
+        }
+
+    async def redeem_share_code(self, code: str, user_id: str) -> dict[str, Any]:
+        """Redeem a code and add the caller to the image's `shared_with` list."""
+        payload = await self.share_codes.get(code)
+        if payload is None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "invalid or expired share code"
+            )
+
+        expires_at = datetime.fromisoformat(payload["expires_at"])
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        if expires_at <= datetime.now(UTC):
+            await self.share_codes.delete(code)
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "invalid or expired share code"
+            )
+
+        if payload["owner_id"] == user_id:
+            # The owner already has access; keep the code for a real recipient.
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "you already own this image"
+            )
+
+        try:
+            doc = await self._get_doc(payload["image_id"])
+        except HTTPException:
+            # The image was deleted while the code was still valid.
+            await self.share_codes.delete(code)
+            raise
+
+        if self._is_expired(doc):
+            await self.share_codes.delete(code)
+            raise HTTPException(status.HTTP_410_GONE, "image expired")
+
+        if not await self.repo.grant_access(
+            doc["_id"], payload["owner_id"], user_id, expires_at
+        ):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "image not found")
+
+        # Single-use: a second attempt with the same code must fail.
+        await self.share_codes.delete(code)
+        return {"image_id": payload["image_id"], "expires_at": expires_at}
+
+    async def list_shares(self, image_id: str, owner_id: str) -> list[dict[str, Any]]:
+        """Owner lists everyone with access, including expired entries."""
+        doc = await self._get_doc(image_id)
+        self._require_owner(doc, owner_id)
+
+        now = datetime.now(UTC)
+        rows: list[dict[str, Any]] = []
+        for share in doc.get("shared_with") or []:
+            user = await self.users.get_by_id(share.get("user_id", ""))
+            expires_at = share.get("expires_at")
+            rows.append(
+                {
+                    "user_id": share.get("user_id", ""),
+                    "email": (user or {}).get("email"),
+                    "granted_at": share.get("granted_at"),
+                    "expires_at": expires_at,
+                    "active": expires_at is None or _as_utc(expires_at) > now,
+                }
+            )
+        return rows
 
     # --- encryption ------------------------------------------------------
 
