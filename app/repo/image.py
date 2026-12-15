@@ -101,14 +101,33 @@ class ImageRepo:
         if object_id is None:
             return False
         query = {"_id": object_id, "owner_id": owner_id}
-        # Pull first so re-sharing never leaves a duplicate entry behind.
-        await self.collection.update_one(query, {"$pull": {"shared_with": {"user_id": user_id}}})
         share = {
             "user_id": user_id,
             "granted_at": datetime.now(UTC),
             "expires_at": expires_at,
         }
-        result = await self.collection.update_one(query, {"$push": {"shared_with": share}})
+        # Single atomic update: drop any old entry for this user, then append the fresh one.
+        result = await self.collection.update_one(
+            query,
+            [
+                {
+                    "$set": {
+                        "shared_with": {
+                            "$concatArrays": [
+                                {
+                                    "$filter": {
+                                        "input": {"$ifNull": ["$shared_with", []]},
+                                        "as": "share",
+                                        "cond": {"$ne": ["$$share.user_id", user_id]},
+                                    }
+                                },
+                                [share],
+                            ]
+                        }
+                    }
+                }
+            ],
+        )
         return result.matched_count == 1
 
     async def revoke_access(

@@ -179,46 +179,39 @@ class ImageService:
         }
 
     async def redeem_share_code(self, code: str, user_id: str) -> dict[str, Any]:
-        """Redeem a code and add the caller to the image's `shared_with` list."""
-        payload = await self.share_codes.get(code)
+        """Redeem a code atomically: only one caller can ever consume it."""
+        # Atomic GETDEL: from here on, this request alone owns the code.
+        payload = await self.share_codes.consume(code)
         if payload is None:
-            raise HTTPException(
-                status.HTTP_404_NOT_FOUND, "invalid or expired share code"
-            )
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "invalid or expired share code")
 
         expires_at = datetime.fromisoformat(payload["expires_at"])
         if expires_at.tzinfo is None:
             expires_at = expires_at.replace(tzinfo=UTC)
         if expires_at <= datetime.now(UTC):
-            await self.share_codes.delete(code)
-            raise HTTPException(
-                status.HTTP_404_NOT_FOUND, "invalid or expired share code"
-            )
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "invalid or expired share code")
 
         if payload["owner_id"] == user_id:
-            # The owner already has access; keep the code for a real recipient.
-            raise HTTPException(
-                status.HTTP_409_CONFLICT, "you already own this image"
-            )
+            # Owner already has access; give the code back for a real recipient.
+            await self.share_codes.restore(code, payload)
+            raise HTTPException(status.HTTP_409_CONFLICT, "you already own this image")
 
         try:
-            doc = await self._get_doc(payload["image_id"])
+            doc = await self._get_doc(payload["image_id"])  # 404 if deleted: code stays consumed
+            if self._is_expired(doc):
+                raise HTTPException(status.HTTP_410_GONE, "image expired")
+            granted = await self.repo.grant_access(
+                doc["_id"], payload["owner_id"], user_id, expires_at
+            )
         except HTTPException:
-            # The image was deleted while the code was still valid.
-            await self.share_codes.delete(code)
             raise
+        except Exception:
+            # Infrastructure failure (e.g. MongoDB down): the code was not used.
+            await self.share_codes.restore(code, payload)
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "try again later")
 
-        if self._is_expired(doc):
-            await self.share_codes.delete(code)
-            raise HTTPException(status.HTTP_410_GONE, "image expired")
-
-        if not await self.repo.grant_access(
-            doc["_id"], payload["owner_id"], user_id, expires_at
-        ):
+        if not granted:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "image not found")
-
-        # Single-use: a second attempt with the same code must fail.
-        await self.share_codes.delete(code)
         return {"image_id": payload["image_id"], "expires_at": expires_at}
 
     async def list_shares(self, image_id: str, owner_id: str) -> list[dict[str, Any]]:

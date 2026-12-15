@@ -57,7 +57,9 @@ class RedisClient:
         except Exception as e:
             logger.error(f"Redis DELETE error: {e}")
             return False
-
+        
+    
+ 
     def exists(self, key: str) -> bool:
         """Check if a key exists in Redis."""
         try:
@@ -137,6 +139,10 @@ class AsyncRedisClient:
             logger.error(f"Redis async SET NX error: {e}")
             return False
 
+<<<<<<< HEAD
+=======
+
+>>>>>>> 90830a9 (edit share)
     async def exists(self, key: str) -> bool:
         """Check if a key exists in Redis."""
         try:

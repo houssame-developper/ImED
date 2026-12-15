@@ -40,41 +40,33 @@ class ShareCodeService:
     def _key(code: str) -> str:
         return f"share:code:{code}"
 
-    async def create(
-        self, image_id: str, owner_id: str, expires_at: datetime
-    ) -> dict[str, Any]:
-        """Store a new code for `image_id` and return the raw code and expiry."""
+    async def create(self, image_id, owner_id, expires_at):
         ttl = int((expires_at - datetime.now(UTC)).total_seconds())
         if ttl < 1:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT,
-                "image expires too soon to create a share code",
-            )
-
-        # A collision is astronomically unlikely, but never overwrite a live code.
+            raise HTTPException(...)  # كما هو
+        payload = {"image_id": image_id, "owner_id": owner_id,
+                "expires_at": expires_at.isoformat()}
         for _ in range(5):
             code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
-            if await self.redis.exists(self._key(code)):
-                continue
-
-            stored = await self.redis.set(
-                self._key(code),
-                {
-                    "image_id": image_id,
-                    "owner_id": owner_id,
-                    "expires_at": expires_at.isoformat(),
-                },
-                ttl=ttl,
-            )
-            if stored:
+            if await self.redis.set_if_absent(self._key(code), payload, ttl=ttl):
                 return {"code": code, "expires_at": expires_at}
-            # Redis refused the write (connection problem): stop retrying.
-            break
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "share codes are unavailable")
 
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE, "share codes are unavailable"
-        )
+    async def consume(self, code: str) -> dict[str, Any] | None:
+        """Atomic read+delete: only one caller can ever receive the payload."""
+        normalized = normalize_code(code)
+        if len(normalized) != CODE_LENGTH:
+            return None
+        return await self.redis.getdel(self._key(normalized))
 
+    async def restore(self, code: str, payload: dict[str, Any]) -> None:
+        """Put a consumed code back with its remaining TTL (owner self-redeem, Mongo failure)."""
+        normalized = normalize_code(code)
+        expires_at = datetime.fromisoformat(payload["expires_at"])
+        ttl = int((expires_at - datetime.now(UTC)).total_seconds())
+        if len(normalized) == CODE_LENGTH and ttl >= 1:
+            await self.redis.set_if_absent(self._key(normalized), payload, ttl=ttl)
+        
     async def get(self, code: str) -> dict[str, Any] | None:
         """Return the stored payload for a code, or None when unknown/expired."""
         normalized = normalize_code(code)
