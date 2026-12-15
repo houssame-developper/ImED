@@ -119,6 +119,24 @@ class AsyncRedisClient:
             logger.error(f"Redis async DELETE error: {e}")
             return False
 
+    async def getdel(self, key: str) -> Optional[Any]:
+        """Atomically read and delete a key (Redis >= 6.2)."""
+        try:
+            value = await self.client.getdel(key)
+            return None if value is None else json.loads(value)
+        except Exception as e:
+            logger.error(f"Redis async GETDEL error: {e}")
+            return None
+
+    async def set_if_absent(self, key: str, value: Any, ttl: int) -> bool:
+        """SET NX EX: write only if the key does not exist. True if written."""
+        try:
+            serialized = json.dumps(value, default=str)
+            return bool(await self.client.set(key, serialized, ex=ttl, nx=True))
+        except Exception as e:
+            logger.error(f"Redis async SET NX error: {e}")
+            return False
+
     async def exists(self, key: str) -> bool:
         """Check if a key exists in Redis."""
         try:
