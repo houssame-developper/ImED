@@ -542,3 +542,8 @@ uv run ruff check .
   message and preview.
 - Transformation access uses normal read access, so a user the image is shared with can also
   transform it; encrypt, delete and share management are owner-only.
+
+
+## AI Assistance Disclosure
+
+This is a learning project. I used an AI assistant to help write the code, while I led the work: I designed the architecture, planned and approved each step, reviewed the generated code, and tested the result. The goal was to learn the tools, structure, and workflow of building this kind of project.
