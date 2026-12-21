@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Profile · ImED</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- API prefix from .env (served by app/main.py) -->
+    <script src="config.js"></script>
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+
+  <body class="min-h-full bg-slate-950 text-slate-200 antialiased">
+    <div id="nav"></div>
+
+    <main class="mx-auto w-full max-w-3xl px-4 py-8">
+      <header>
+        <h1 class="text-2xl font-semibold tracking-tight text-slate-100">Your profile</h1>
+        <p class="mt-1 text-sm text-slate-500">
+          Account details, and the user id you can copy when someone shares an image with you.
+        </p>
+      </header>
+
+      <p id="loading" class="mt-8 text-sm text-slate-500">Loading profile…</p>
+
+      <div id="content" hidden class="space-y-6">
+        <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+          <h2 class="text-sm font-semibold text-slate-100">Account details</h2>
+
+          <dl class="mt-4 grid gap-x-4 gap-y-3 sm:grid-cols-2">
+            <div>
+              <dt class="text-[11px] uppercase tracking-wide text-slate-500">Email</dt>
+              <dd id="profile-email" class="break-all text-sm text-slate-200">—</dd>
+            </div>
+            <div>
+              <dt class="text-[11px] uppercase tracking-wide text-slate-500">Full name</dt>
+              <dd id="profile-name" class="text-sm text-slate-200">—</dd>
+            </div>
+            <div>
+              <dt class="text-[11px] uppercase tracking-wide text-slate-500">Member since</dt>
+              <dd id="profile-created" class="text-sm text-slate-200">—</dd>
+            </div>
+            <div class="sm:col-span-2">
+              <dt class="text-[11px] uppercase tracking-wide text-slate-500">User id</dt>
+              <dd class="mt-1 flex flex-wrap items-start gap-2">
+                <code id="profile-id" class="min-w-0 break-all rounded-lg bg-slate-950/70 px-3 py-2 font-mono text-xs text-slate-300">—</code>
+                <button
+                  id="copy-id"
+                  type="button"
+                  class="shrink-0 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-200 transition hover:border-slate-600 hover:bg-slate-800/60"
+                >
+                  Copy id
+                </button>
+              </dd>
+              <p class="mt-2 text-[11px] text-slate-600">
+                Send this id only when someone needs to share an image directly. Share codes are usually easier.
+              </p>
+            </div>
+          </dl>
+        </section>
+
+        <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+          <h2 class="text-sm font-semibold text-slate-100">Update details</h2>
+          <p class="mt-1 text-xs text-slate-500">
+            Change your email or display name. Leave the password empty to keep the current one.
+          </p>
+
+          <form id="profile-form" class="mt-4 space-y-3" novalidate>
+            <div class="space-y-1.5">
+              <label for="profile-email-input" class="block text-sm font-medium text-slate-300">Email</label>
+              <input
+                id="profile-email-input"
+                type="email"
+                autocomplete="email"
+                class="w-full rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              />
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="profile-name-input" class="block text-sm font-medium text-slate-300">
+                Full name <span class="font-normal text-slate-600">(optional)</span>
+              </label>
+              <input
+                id="profile-name-input"
+                type="text"
+                autocomplete="name"
+                class="w-full rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              />
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="profile-password-input" class="block text-sm font-medium text-slate-300">
+                New password <span class="font-normal text-slate-600">(optional, at least 8 characters)</span>
+              </label>
+              <input
+                id="profile-password-input"
+                type="password"
+                autocomplete="new-password"
+                minlength="8"
+                class="w-full rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              />
+            </div>
+
+            <div id="profile-result" hidden role="status" class="px-3 py-2 text-sm"></div>
+
+            <button
+              id="profile-submit"
+              type="submit"
+              class="w-full rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-sm font-medium text-sky-300 transition hover:bg-sky-500/20 disabled:opacity-60"
+            >
+              Save changes
+            </button>
+          </form>
+        </section>
+      </div>
+    </main>
+
+    <script type="module" src="js/profile.js"></script>
+  </body>
+</html>

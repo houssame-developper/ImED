@@ -1,0 +1,59 @@
+[project]
+name = "image-edit"
+version = "0.1.0"
+description = "Educational image editing backend with FastAPI, Celery, Redis, and MongoDB"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi==0.162.5",
+  "uvicorn[standard]==0.54.0",
+  "pydantic==2.14.3",
+  "pydantic-settings==2.16.2",
+  "email-validator==2.3.0",
+  "pymongo==4.19.0",
+  "motor==3.7.1",
+  "redis==8.1.0",
+  "celery[redis]==5.7.0",
+  "pillow==13.0.0",
+  "cryptography==50.0.2",
+  "PyJWT==2.10.1",
+  "loguru==0.8.0",
+  "python-multipart==0.0.9",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==8.4.2",
+  "httpx2==2.16.0",
+  "ruff==0.12.0",
+  "mypy==1.17.0",
+]
+
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+python-preference = "only-system"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/app",
+  "/README.md",
+  "/docker-compose.yml",
+  "/.env.example",
+]
+
+[tool.ruff]
+line-length = 100
+src = ["app"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

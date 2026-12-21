@@ -1,0 +1,11 @@
+# Keep the image small and reproducible: never copy the local venv or caches.
+.venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.git
+.env
+logs
+tests

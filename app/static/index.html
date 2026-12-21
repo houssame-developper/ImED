@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>ImED</title>
+    <script>
+      /* Send signed-in users to the gallery, everyone else to sign in. */
+      location.replace(
+        localStorage.getItem("imed_access_token") ? "images.html" : "login.html"
+      );
+    </script>
+    <noscript><meta http-equiv="refresh" content="0; url=login.html" /></noscript>
+  </head>
+
+  <body class="grid min-h-full place-items-center bg-slate-950 text-slate-400">
+    <p>Redirecting to <a href="login.html" class="text-sky-400 underline">sign in</a>…</p>
+  </body>
+</html>

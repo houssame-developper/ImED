@@ -1,0 +1,95 @@
+# Local development stack: API + Celery worker + MongoDB + Redis.
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    # AOF keeps cached data across restarts.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build: .
+    image: image-edit:dev
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Inside the compose network, services are reached by service name.
+      MONGO_URI: mongodb://mongo:27017
+      REDIS_AUTH_URL: redis://redis:6379/3
+      REDIS_RATE_LIMIT_URL: redis://redis:6379/2
+      CELERY_BROKER_URL: redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    image: image-edit:dev
+    restart: unless-stopped
+    command: ["celery", "-A", "app.config.celery", "worker", "--loglevel=INFO"]
+    env_file: .env
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+      REDIS_AUTH_URL: redis://redis:6379/3
+      REDIS_RATE_LIMIT_URL: redis://redis:6379/2
+      CELERY_BROKER_URL: redis://redis:6379/0
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  beat:
+    build: .
+    image: image-edit:dev
+    restart: unless-stopped
+    # Beat schedules the hourly purge of expired (temporary) images.
+    command:
+      [
+        "celery",
+        "-A",
+        "app.config.celery",
+        "beat",
+        "--loglevel=INFO",
+        "--schedule=/tmp/celerybeat-schedule",
+      ]
+    env_file: .env
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+      REDIS_AUTH_URL: redis://redis:6379/3
+      REDIS_RATE_LIMIT_URL: redis://redis:6379/2
+      CELERY_BROKER_URL: redis://redis:6379/0
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  mongo_data:
+  redis_data:
